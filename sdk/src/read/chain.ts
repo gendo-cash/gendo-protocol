@@ -1,0 +1,338 @@
+// Vault state and payment history from a Blockfrost-style REST API (through
+// the server's /chain proxy in the app). No Lucid: datums are decoded by
+// ./decode.ts, budget arithmetic reuses ../core/limits.ts.
+import type { ConfigDatum } from "../core/data.js";
+import type { Intent } from "../core/intent.js";
+import { utf8ToHex } from "../core/bytes.js";
+import { floorDiv, unitOf, wellFormedProblems } from "../core/limits.js";
+import { addressToBech32, allowanceFromCbor, heldFromCbor, orderFromCbor, potFromCbor, potHashHex, scriptAddress, sundaeOrderFromCbor, versionedConfigFromCbor, type ReadNetwork, type VaultVersion } from "./decode.js";
+import { isOrderAddress, poolByLp, type AppName } from "../core/apps/catalogue.js";
+import { orderStatus } from "../core/apps/minswap/status.js";
+import { decodePlutusData } from "./plutus-cbor.js";
+
+export type Get = (path: string) => Promise<unknown | undefined>;
+export type CapView = { unit: string; perPayment: bigint; perPeriod: bigint; spentThisPeriod: bigint; leftThisPeriod: bigint };
+export type AllowanceView = {
+  unit: string;
+  txHash: string;
+  outputIndex: number;
+  lovelace: bigint;
+  status: "active" | "paused" | "expired" | "not started" | "malformed";
+  agent?: string;
+  reinvest?: boolean;
+  caps: CapView[];
+  payees: string[];
+  periodMs?: bigint;
+  periodEndsAt?: number;
+  expiresAt?: number;
+  maxFee?: bigint;
+  /** Apps this agent may trade with (names; they work only while the vault enables them). */
+  apps?: string[];
+};
+export type VaultView = {
+  policy: string;
+  address: string;
+  config: ConfigDatum | null;
+  /** The shape of the vault's code: 3 for today's datums; 2 is from before holds, 1 from before apps. */
+  version: VaultVersion;
+  treasuryLovelace: bigint;
+  /** Everything the treasury holds, per unit (`lovelace` included): swap proceeds land here. */
+  treasury: Record<string, bigint>;
+  allowances: AllowanceView[];
+  /** Agent payments waiting out the hold (or already releasable): not treasury; the owners can still cancel them. */
+  held: HeldView[];
+  /** A mission's proceeds waiting to return to its budget (shape only: anyone can send one): not treasury. */
+  pots: { txHash: string; outputIndex: number; allowance: string; assets: Record<string, bigint> }[];
+};
+/** A UTxO at the vault shaped like a held payment. Shape only: anyone can send one (see core/hold.ts isGenuineHeld). */
+export type HeldView = {
+  txHash: string;
+  outputIndex: number;
+  payee: string;
+  /** POSIX ms: from then on anyone may release it to the payee. */
+  releaseAfter: number;
+  agent: string;
+  /** The allowance it came from (policy id + token name). */
+  allowance: string;
+  intentHash: string;
+  /** Lovelace the held value carries for its own release: the payee gets `assets` less this. */
+  releaseFee: bigint;
+  assets: Record<string, bigint>;
+};
+export type TradeView = {
+  app: AppName;
+  /** The catalogue's label ("NACRE"), else the LP name. */
+  pool: string;
+  lpName: string;
+  sells: string;
+  buys: string;
+  amountIn: bigint;
+  minimumReceive: bigint;
+  orderTx: string;
+  status: "pending" | "filled" | "refunded" | "unknown";
+  settledTx?: string;
+  /** What reached the vault when it settled. */
+  received?: Record<string, bigint>;
+};
+export type PaymentView = {
+  txHash: string;
+  time: number;
+  /** From the vault redeemer on chain; "unknown" when it couldn't be read. */
+  kind: "agent" | "co-signed" | "owner" | "trade" | "release" | "cancel" | "absorb" | "unknown";
+  /** Agent-written metadata: a claim, not a control. */
+  purpose?: string;
+  intentId?: string;
+  fee: bigint;
+  /** The allowance's ADA after this tx minus before (a payment is negative, fee included). */
+  allowanceDelta: bigint;
+  /** Who was paid: agent and co-signed spends only (an owner tx's other outputs are the owner's own change). */
+  payees: { address: string; lovelace: bigint; waited?: boolean; state?: "waiting" | "sent" | "undone" }[];
+  releaseFee?: bigint;
+  /** A swap (`kind: "trade"`): what the order asks for and how it settled. */
+  trade?: TradeView;
+};
+
+type BfAmount = { unit: string; quantity: string };
+type BfUtxo = { tx_hash: string; output_index: number; amount: BfAmount[]; inline_datum: string | null; data_hash?: string | null };
+const qty = (amount: BfAmount[], unit: string) => BigInt(amount.find((a) => a.unit === unit)?.quantity ?? "0");
+
+async function utxosAt(get: Get, address: string): Promise<BfUtxo[]> {
+  const out: BfUtxo[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = (await get(`/addresses/${address}/utxos?page=${page}&count=100`)) as BfUtxo[] | undefined;
+    if (!batch?.length) break;
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
+const MAX_DATE_MS = 8_640_000_000_000_000n; // the largest time a JS Date can show
+
+function allowanceView(u: BfUtxo, unit: string, network: ReadNetwork, now: bigint, version: VaultVersion = 3): AllowanceView {
+  const base = { unit, txHash: u.tx_hash, outputIndex: u.output_index, lovelace: qty(u.amount, "lovelace"), caps: [], payees: [] };
+  let d;
+  try {
+    if (!u.inline_datum) throw new Error("no inline datum");
+    d = allowanceFromCbor(u.inline_datum, version);
+  } catch {
+    return { ...base, status: "malformed" };
+  }
+  // Minting doesn't check the datum; only an agent spend does. A datum the validator would
+  // refuse (or with dates no clock can show) is unspendable, so say so instead of "active".
+  const inRange = (t: bigint) => t > -MAX_DATE_MS && t < MAX_DATE_MS;
+  if (wellFormedProblems(d).length || !inRange(d.windowStart) || !inRange(d.expiresAt) || !inRange(d.windowStart + d.periodMs * 2n))
+    return { ...base, status: "malformed" };
+  const started = now >= d.windowStart;
+  const k = started && d.periodMs > 0n ? floorDiv(now - d.windowStart, d.periodMs) : 0n;
+  return {
+    ...base,
+    agent: d.agent,
+    reinvest: d.reinvest,
+    status: !started ? "not started" : now >= d.expiresAt ? "expired" : "active",
+    caps: d.caps.map((c, i) => {
+      const spent = k === 0n ? (d.spent[i] ?? 0n) : 0n;
+      return { unit: unitOf(c.policy, c.name), perPayment: c.txCap, perPeriod: c.windowCap, spentThisPeriod: spent, leftThisPeriod: c.windowCap - spent };
+    }),
+    payees: d.destinations.map((a) => addressToBech32(a, network)),
+    periodMs: d.periodMs,
+    periodEndsAt: Number(d.windowStart + (k + 1n) * d.periodMs),
+    expiresAt: Number(d.expiresAt),
+    maxFee: d.maxFee,
+    apps: d.apps,
+  };
+}
+
+/** The vault at `policy`, or undefined when its config token isn't at its address. */
+export async function readVault(get: Get, policy: string, network: ReadNetwork, nowMs: number): Promise<VaultView | undefined> {
+  const address = scriptAddress(policy, network);
+  const utxos = await utxosAt(get, address);
+  if (!utxos.length) return undefined;
+  const configUnit = policy + utf8ToHex("config");
+  const now = BigInt(nowMs);
+  let config: ConfigDatum | null = null;
+  let version: VaultVersion = 3;
+  const cfgUtxo = utxos.find((u) => u.amount.some((a) => a.unit === configUnit));
+  if (!cfgUtxo) return undefined;
+  try {
+    ({ config, version } = versionedConfigFromCbor(cfgUtxo.inline_datum ?? ""));
+  } catch {
+    config = null;
+  }
+  let treasuryLovelace = 0n;
+  const treasury: Record<string, bigint> = {};
+  const allowances: AllowanceView[] = [];
+  const held: HeldView[] = [];
+  const pots: VaultView["pots"] = [];
+  const asPot = (u: BfUtxo, allowance: string) => pots.push({ txHash: u.tx_hash, outputIndex: u.output_index, allowance: policy + allowance, assets: Object.fromEntries(u.amount.map((a) => [a.unit, BigInt(a.quantity)])) });
+  // A datum-hash pot names its allowance only by hash: known once every allowance has been read.
+  const hashed: BfUtxo[] = [];
+  for (const u of utxos) {
+    const vaultUnits = u.amount.filter((a) => a.unit.startsWith(policy) && a.unit !== "lovelace");
+    if (vaultUnits.some((a) => a.unit === configUnit)) continue;
+    else if (vaultUnits.length === 1 && vaultUnits[0]!.quantity === "1") allowances.push(allowanceView(u, vaultUnits[0]!.unit, network, now, version));
+    else if (vaultUnits.length === 0) {
+      const h = u.inline_datum ? heldOf(u.inline_datum, network) : undefined;
+      if (h) {
+        held.push({ txHash: u.tx_hash, outputIndex: u.output_index, ...h, allowance: policy + h.allowance, assets: Object.fromEntries(u.amount.map((a) => [a.unit, BigInt(a.quantity)])) });
+        continue;
+      }
+      const pot = u.inline_datum ? potFromCbor(u.inline_datum) : undefined;
+      if (pot) {
+        asPot(u, pot);
+        continue;
+      }
+      if (!u.inline_datum && u.data_hash) {
+        hashed.push(u);
+        continue;
+      }
+      treasuryLovelace += qty(u.amount, "lovelace");
+      for (const a of u.amount) treasury[a.unit] = (treasury[a.unit] ?? 0n) + BigInt(a.quantity);
+    }
+  }
+  const byHash = new Map(allowances.map((a) => [potHashHex(a.unit.slice(56)), a.unit.slice(56)]));
+  for (const u of hashed) {
+    const name = byHash.get(u.data_hash!);
+    if (name) asPot(u, name);
+    else {
+      // Not a pot of any allowance here: a donation, which spends like any other treasury money.
+      treasuryLovelace += qty(u.amount, "lovelace");
+      for (const a of u.amount) treasury[a.unit] = (treasury[a.unit] ?? 0n) + BigInt(a.quantity);
+    }
+  }
+  if (config?.paused) for (const a of allowances) if (a.status === "active") a.status = "paused";
+  return { policy, address, config, version, treasuryLovelace, treasury, allowances, held, pots };
+}
+
+function heldOf(datum: string, network: ReadNetwork) {
+  try {
+    const d = heldFromCbor(datum);
+    return { payee: addressToBech32(d.payee, network), releaseAfter: Number(d.releaseAfter), agent: d.agent, allowance: d.allowance, intentHash: d.intentHash, releaseFee: d.releaseFee };
+  } catch {
+    return undefined;
+  }
+}
+
+// Blockfrost flags reference and collateral inputs, and the collateral-return output: none of
+// them is part of what the tx did to the allowance.
+type BfIn = { tx_hash: string; output_index: number; amount: BfAmount[]; reference?: boolean; collateral?: boolean };
+type BfTxUtxos = { inputs: BfIn[]; outputs: { address: string; amount: BfAmount[]; collateral?: boolean; inline_datum?: string | null; consumed_by_tx?: string | null }[] };
+type BfRedeemer = { tx_index: number; purpose: string; redeemer_data_hash: string };
+const KINDS = ["agent", "co-signed", "owner", "trade", "release", "cancel", "absorb"] as const; // SpendRedeemer constructors 0..6
+
+/** The vault redeemer on the allowance input: the ledger indexes spend redeemers by sorted input. */
+async function spendKind(get: Get, txHash: string, io: BfTxUtxos, input: BfIn): Promise<PaymentView["kind"]> {
+  const spends = io.inputs
+    .filter((x) => !x.reference && !x.collateral)
+    .sort((a, b) => (a.tx_hash < b.tx_hash ? -1 : a.tx_hash > b.tx_hash ? 1 : a.output_index - b.output_index));
+  const index = spends.indexOf(input);
+  const r = ((await get(`/txs/${txHash}/redeemers`)) as BfRedeemer[] | undefined)?.find((x) => x.purpose === "spend" && x.tx_index === index);
+  const datum = r && ((await get(`/scripts/datum/${r.redeemer_data_hash}/cbor`)) as { cbor: string } | undefined);
+  try {
+    const c = datum && decodePlutusData(datum.cbor);
+    if (c && c.k === "constr" && c.index < KINDS.length) return KINDS[c.index]!;
+  } catch {
+    // unreadable redeemer: fall through
+  }
+  return "unknown";
+}
+
+function readIntent(meta: { label: string; json_metadata: { j?: string[] } }[] | undefined): Partial<Intent> | undefined {
+  try {
+    const j = meta?.find((m) => m.label === "7041")?.json_metadata.j;
+    return j ? (JSON.parse(j.join("")) as Partial<Intent>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function heldState(get: Get, payee: string, spentBy: string | null | undefined): Promise<"waiting" | "sent" | "undone" | undefined> {
+  if (spentBy === null) return "waiting";
+  const spent = spentBy ? ((await get(`/txs/${spentBy}/utxos`)) as BfTxUtxos | undefined) : undefined;
+  return spent && (spent.outputs.some((o) => o.address === payee) ? "sent" : "undone");
+}
+
+/** Newest first: each tx that spent this allowance, back to (not including) the grant. */
+export async function allowanceHistory(get: Get, unit: string, vaultAddress: string, fromTx: string, lookback = 20): Promise<PaymentView[]> {
+  const out: PaymentView[] = [];
+  let cur: string | undefined = fromTx;
+  for (let i = 0; cur && i < lookback; i++) {
+    const io = (await get(`/txs/${cur}/utxos`)) as BfTxUtxos | undefined;
+    const prev = io?.inputs.find((x) => !x.reference && !x.collateral && x.amount.some((a) => a.unit === unit));
+    if (!io || !prev) break; // the grant mints the token: nothing older to show
+    const [meta, tx, kind] = await Promise.all([
+      get(`/txs/${cur}/metadata`) as Promise<{ label: string; json_metadata: { j?: string[] } }[] | undefined>,
+      get(`/txs/${cur}`) as Promise<{ block_time: number; fees?: string } | undefined>,
+      spendKind(get, cur, io, prev),
+    ]);
+    const intent = readIntent(meta);
+    const after = io.outputs.find((o) => !o.collateral && o.address === vaultAddress && o.amount.some((a) => a.unit === unit));
+    const trade = kind === "trade" ? await tradeOf(get, cur, io, vaultAddress) : undefined;
+    const pays = kind === "agent" || kind === "co-signed" || kind === "trade" ? io.outputs.filter((o) => !o.collateral && !isOrderAddress(o.address)) : [];
+    const payees: PaymentView["payees"] = [];
+    let releaseFee = 0n;
+    for (const o of pays) {
+      if (o.address !== vaultAddress) payees.push({ address: o.address, lovelace: qty(o.amount, "lovelace") });
+      const h = o.address === vaultAddress && o.inline_datum ? heldOf(o.inline_datum, "Preprod") : undefined;
+      if (!h) continue;
+      releaseFee += h.releaseFee;
+      const state = await heldState(get, h.payee, o.consumed_by_tx);
+      payees.push({ address: h.payee, lovelace: qty(o.amount, "lovelace") - h.releaseFee, waited: true, ...(state ? { state } : {}) });
+    }
+    out.push({
+      txHash: cur,
+      time: (tx?.block_time ?? 0) * 1000,
+      kind,
+      ...(intent?.purpose !== undefined ? { purpose: String(intent.purpose) } : {}),
+      ...(intent?.id !== undefined ? { intentId: String(intent.id) } : {}),
+      fee: BigInt(tx?.fees ?? "0"),
+      allowanceDelta: (after ? qty(after.amount, "lovelace") : 0n) - qty(prev.amount, "lovelace"),
+      payees,
+      ...(releaseFee ? { releaseFee } : {}),
+      ...(trade ? { trade } : {}),
+    });
+    cur = prev.tx_hash;
+  }
+  return out;
+}
+
+const lastMintOrBurn = async (get: Get, unit: string) => ((await get(`/assets/${unit}/history?order=desc&count=1`).catch(() => undefined)) as { tx_hash: string }[] | undefined)?.[0]?.tx_hash;
+
+export async function walletHistory(get: Get, view: VaultView, knownUnits: string[]): Promise<(PaymentView & { unit: string })[]> {
+  const open = view.allowances.filter((a) => a.status !== "malformed").map((a) => ({ unit: a.unit, from: a.txHash }));
+  const closed = knownUnits.filter((u) => u.startsWith(view.policy) && !view.allowances.some((a) => a.unit === u));
+  const ended = await Promise.all(closed.map(async (unit) => ({ unit, from: await lastMintOrBurn(get, unit) })));
+  const rows = await Promise.all([...open, ...ended].map(async ({ unit, from }) => (from ? (await allowanceHistory(get, unit, view.address, from)).map((p) => ({ ...p, unit })) : [])));
+  const waiting = new Set(view.held.map((h) => h.txHash));
+  const notYetInABlock = (p: PaymentView) => p.time || Number.MAX_SAFE_INTEGER;
+  return rows
+    .flat()
+    .map((p) => ({ ...p, payees: p.payees.map((x) => (x.waited && !x.state && waiting.has(p.txHash) ? { ...x, state: "waiting" as const } : x)) }))
+    .sort((a, b) => notYetInABlock(b) - notYetInABlock(a));
+}
+
+/** The order a trade placed (decoded from its own output) and how it settled. */
+async function tradeOf(get: Get, txHash: string, io: BfTxUtxos, vaultAddress: string): Promise<TradeView | undefined> {
+  const out = io.outputs.find((o) => isOrderAddress(o.address) && o.inline_datum);
+  if (!out?.inline_datum) return undefined;
+  const m = orderFromCbor(out.inline_datum);
+  const s = m ? null : sundaeOrderFromCbor(out.inline_datum);
+  if (!m && !s) return undefined;
+  const poolId = m ? m.lpName : s!.poolIdent;
+  const found = poolByLp(poolId);
+  const [sells, buys] = s ? [s.sells, s.buys] : found ? (m!.aToB ? [found.pool.assetA, found.pool.assetB] : [found.pool.assetB, found.pool.assetA]) : ["?", "?"];
+  const minimumReceive = m ? m.minimumReceive : s!.minimumReceive;
+  const st = await orderStatus(get, { orderTx: txHash, orderAddress: out.address, vaultAddress, inUnit: sells, outUnit: buys, minimumReceive });
+  return {
+    app: m ? "minswap" : "sundae",
+    pool: found?.pool.label ?? poolId,
+    lpName: poolId,
+    sells,
+    buys,
+    amountIn: m ? m.amount : s!.amount,
+    minimumReceive,
+    orderTx: txHash,
+    status: st.status,
+    ...(st.status === "filled" || st.status === "refunded" ? { settledTx: st.tx, received: st.received } : {}),
+  };
+}

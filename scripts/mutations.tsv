@@ -1,0 +1,377 @@
+# file	pattern (python regex)	replacement	-- every line must be KILLED by the test suite
+lib/vault/owners.ak	cfg.threshold >= 1,	True,
+lib/vault/owners.ak	cfg.threshold <= n,	True,
+lib/vault/owners.ak	n <= max_owners,	True,
+lib/vault/owners.ak	bytearray.length\(k\) == 28	True
+lib/vault/owners.ak	list.unique\(cfg.owners\) == cfg.owners,	True,
+lib/vault/owners.ak	cfg.max_tx_validity_ms > 0,	True,
+lib/vault/multisig.ak	required <= list.count	required - 1 <= list.count
+lib/vault/config.ak	expect input.output.address == canonical_address\(vault\)	expect True
+lib/vault/config.ak	quantity_of\(output.value, vault, config_token_name\) == 1	quantity_of(output.value, vault, config_token_name) >= 0
+lib/vault/owner.ak	output.address == canonical_address\(vault\),	True,
+lib/vault/owner.ak	output.reference_script == None,	True,
+lib/vault/owner.ak	is_valid_config\(cfg\)\n	True\n
+lib/vault/owner.ak	list.has\(minted, Pair\(config_token_name, 1\)\)	list.has(minted, Pair(config_token_name, 2))
+lib/vault/allowance.ak	expect \[_\] = tx.inputs	expect True
+lib/vault/allowance.ak	expect assets.is_zero\(tx.mint\)	expect True
+lib/vault/allowance.ak	expect tx.certificates == \[\]	expect True
+lib/vault/allowance.ak	expect tx.treasury_donation == None	expect True
+lib/vault/allowance.ak	expect is_well_formed\(d\)\n  expect agent	expect True\n  expect agent
+lib/vault/allowance.ak	bytearray.length\(d.agent\) == 28,	True,
+lib/vault/allowance.ak	n_dest >= 0,	n_dest >= 1,
+lib/vault/allowance.ak	n_dest <= max_destinations,	True,
+lib/vault/allowance.ak	VerificationKey\(_\) -> True\n          _ -> False	VerificationKey(_) -> True\n          _ -> True
+lib/vault/allowance.ak	n_caps >= 1,	True,
+lib/vault/allowance.ak	n_caps <= max_assets,	True,
+lib/vault/allowance.ak	0 < c.tx_cap && c.tx_cap <= c.window_cap	True
+lib/vault/allowance.ak	0 < c.tx_cap &&	0 <= c.tx_cap &&
+lib/vault/allowance.ak	0 < c.tx_cap &&	1 < c.tx_cap &&
+lib/vault/allowance.ak	&& c.tx_cap <= c.window_cap \}	&& c.tx_cap <= c.window_cap + 1 }
+lib/vault/allowance.ak	&& c.tx_cap <= c.window_cap \}	&& c.tx_cap < c.window_cap }
+lib/vault/allowance.ak	list.length\(d.spent\) == n_caps,	True,
+lib/vault/allowance.ak	list.all\(d.spent, fn\(s\) \{ s >= 0 \}\),	True,
+lib/vault/allowance.ak	d.period_ms > 0,	True,
+lib/vault/allowance.ak	d.expires_at > d.window_start,	True,
+lib/vault/allowance.ak	d.max_fee >= 0,	True,
+lib/vault/allowance.ak	d.max_fee >= 0,	d.max_fee >= -1,
+lib/vault/allowance.ak	d.max_fee >= 0,	d.max_fee > 0,
+lib/vault/allowance.ak	bytearray.length\(intent_hash\) == 32,	True,
+lib/vault/allowance.ak	!cfg.paused,	True,
+lib/vault/allowance.ak	!list.has\(cfg.owners, d.agent\),	True,
+lib/vault/allowance.ak	list.has\(tx.extra_signatories, d.agent\),\n  \}	True,\n  }
+lib/vault/allowance.ak	expect name != config_token_name\n  name	name
+lib/vault/allowance.ak	expect upper - lower \+ 1 <= cfg.max_tx_validity_ms	expect True
+lib/vault/allowance.ak	expect upper < d.expires_at	expect upper <= d.expires_at
+lib/vault/allowance.ak	expect lower >= d.window_start	expect True
+lib/vault/allowance.ak	expect upper < window_start \+ d.period_ms	expect upper <= window_start + d.period_ms
+lib/vault/allowance.ak	if k == 0 \{\n      d.spent	if True {\n      d.spent
+lib/vault/allowance.ak	expect \[continuing\] = continuings	expect [continuing, ..] = continuings
+lib/vault/allowance.ak	expect continuing.address == canonical_address\(vault\)	expect True
+lib/vault/allowance.ak	expect no_ref_scripts\(tx.outputs\)	expect True
+lib/vault/allowance.ak	q > 0 && list.any	True && list.any
+lib/vault/allowance.ak	q > 0 && list.any\(d.caps, fn\(c\) \{ c.policy == p && c.name == n \}\)	q > 0
+lib/vault/allowance.ak	expect tx.fee <= d.max_fee	expect True
+lib/vault/allowance.ak	expect q <= c.tx_cap	expect True
+lib/vault/allowance.ak	expect s \+ q <= c.window_cap	expect s + q <= c.window_cap + 1
+lib/vault/allowance.ak	AllowanceDatum \{ \.\.d, spent: new_spent, window_start: window_start \}	AllowanceDatum { ..d, spent: new_spent }
+lib/vault/allowance.ak	`is_well_formed`.\n  list.all\(payments, fn\(o\) \{ list.has\(d.destinations, o.address\) \}\)	`is_well_formed`.\n  True
+lib/vault/allowance.ak	    is_well_formed\(d\),\n    agent_preconditions	    True,\n    agent_preconditions
+lib/vault/allowance.ak	threshold_met\(cfg, tx.extra_signatories\),\n    // Owners	True,\n    // Owners
+lib/vault/allowance.ak	expect orders != \[\]\n  list.all\(payments, fn\(o\) \{ list.has\(d.destinations, o.address\) \}\)	expect orders != []\n  True
+lib/vault/allowance.ak	expect threshold_met\(find_config\(tx, vault\), tx.extra_signatories\)	expect True
+lib/vault/allowance.ak	expect minted != \[\]	expect True
+lib/vault/allowance.ak	        name != config_token_name,\n        or	        True,\n        or
+lib/vault/allowance.ak	qty == -1,	qty < 0,
+lib/vault/allowance.ak	qty == 1,	qty >= 1,
+lib/vault/allowance.ak	allowance_name\(i.output_reference\) == name	True
+lib/vault/allowance.ak	list.any\(tx.outputs, fn\(o\) \{ is_allowance_output\(o, vault, name\) \}\)	True
+lib/vault/allowance.ak	o.address == canonical_address\(vault\),\n    dict.to_pairs	True,\n    dict.to_pairs
+lib/vault/allowance.ak	dict.to_pairs\(assets.tokens\(o.value, vault\)\) == \[Pair\(name, 1\)\],	assets.quantity_of(o.value, vault, name) == 1,
+lib/vault/allowance.ak	o.reference_script == None,\n    when	True,\n    when
+lib/vault/allowance.ak	InlineDatum\(_\) -> True\n      _ -> False	InlineDatum(_) -> True\n      _ -> True
+lib/vault/owner.ak	    if threshold_met\(current, tx\.extra_signatories\) \{	    if True {
+lib/vault/owner.ak	    !current\.paused,	    True,
+lib/vault/owner.ak	    list\.any\(current\.owners, fn\(k\) \{ list\.has\(tx\.extra_signatories, k\) \}\),	    True,
+lib/vault/owner.ak	    next\.address == canonical_address\(vault\),	    True,
+lib/vault/owner.ak	    next\.value == before\.value,	    True,
+lib/vault/owner.ak	    next\.reference_script == None,	    True,
+lib/vault/owner.ak	    next\.datum == InlineDatum\(ConfigDatum \{ \.\.current, paused: True \}\),	    True,
+lib/vault/owner.ak	InlineDatum\(ConfigDatum \{ \.\.current, paused: True \}\)	InlineDatum(current)
+lib/vault/owners.ak	list.length\(cfg.apps\) <= max_apps,	True,
+lib/vault/owners.ak	list.all\(cfg.apps, is_valid_app\),	True,
+lib/vault/owners.ak	list.unique\(app_names\) == app_names,	True,
+lib/vault/owners.ak	len >= 1,	True,
+lib/vault/owners.ak	len <= 32,	True,
+lib/vault/owners.ak	bytearray.length\(a.adapter\) == 28,	True,
+lib/vault/owners.ak	bytearray.length\(a.order_script\) == 28,	True,
+lib/vault/allowance.ak	list.length\(d.apps\) <= max_apps,	True,
+lib/vault/allowance.ak	list.unique\(d.apps\) == d.apps,	True,
+lib/vault/allowance.ak	expect list.has\(d.apps, app.name\)	expect True
+lib/vault/allowance.ak	expect orders != \[\]	expect True
+lib/vault/allowance.ak	fn\(o\) \{ o.address == order_address \}	fn(o) { o.address.payment_credential == order_address.payment_credential }
+lib/vault/allowance.ak	Script\(h\) -> h == vault	Script(_) -> True
+lib/vault/allowance.ak	list.find\(cfg.apps, fn\(a\) \{ a.adapter == adapter \}\)	list.find(cfg.apps, fn(_a) { True })
+lib/apps/minswap/place.ak	expect \[input\] = tx.inputs	expect [input, ..] = tx.inputs
+lib/apps/minswap/place.ak	expect list.has\(allowance.apps, app.name\)	expect True
+lib/apps/minswap/place.ak	expect app.order_script == dep.order_script	expect True
+lib/apps/minswap/place.ak	expect valid_settings\(s\)	expect True
+lib/apps/minswap/place.ak	expect n >= 1 && n <= max_orders	expect n <= max_orders
+lib/apps/minswap/place.ak	expect n >= 1 && n <= max_orders	expect n >= 1
+lib/apps/minswap/place.ak	o.address == order_address && valid_order	True && valid_order
+lib/apps/minswap/place.ak	s.max_slippage_bps <= max_slippage,	True,
+lib/apps/minswap/place.ak	expect o.reference_script == None	expect True
+lib/apps/minswap/place.ak	expect od.canceller == OAMWithdrawScript\(own\)	expect True
+lib/apps/minswap/place.ak	expect od.success_receiver == home	expect True
+lib/apps/minswap/place.ak	expect od.refund_receiver == home	expect True
+lib/apps/minswap/place.ak	expect od.success_receiver_datum == receiver	expect True
+lib/apps/minswap/place.ak	expect od.refund_receiver_datum == receiver	expect True
+lib/apps/minswap/place.ak	expect SAOSpecificAmount \{ swap_amount: amount \} = swap_amount_option	let amount = when swap_amount_option is { SAOSpecificAmount(a) -> a  ms.SAOAll(_) -> 5_000_000 }
+lib/apps/minswap/place.ak	expect killable\n	expect True\n
+lib/apps/minswap/place.ak	expect amount > 0	expect True
+lib/apps/minswap/place.ak	expect od.lp_asset.policy_id == dep.lp_policy	expect True
+lib/apps/minswap/place.ak	expect allowed\(s.pools, od.lp_asset.asset_name\)	expect True
+lib/apps/minswap/place.ak	OnlyPools\(lps\) -> list.has\(lps, lp\)	OnlyPools(_) -> True
+lib/apps/minswap/place.ak	\n    AnyPool -> True\n  \}\n\}	\n    AnyPool -> False\n  }\n}
+lib/apps/minswap/place.ak	      AnyPool -> True\n    \},	      AnyPool -> False\n    },
+lib/apps/minswap/place.ak	expect od.max_batcher_fee >= 0	expect True
+lib/apps/minswap/place.ak	expect od.max_batcher_fee <= s.max_batcher_fee	expect True
+lib/apps/minswap/place.ak	expect expiry <= upper \+ s.max_order_ttl_ms	expect True
+lib/apps/minswap/place.ak	expect tip >= 0\n	expect True\n
+lib/apps/minswap/place.ak	expect tip <= s.max_cancel_tip	expect True
+lib/apps/minswap/place.ak	assets.is_zero\(extra\)	True
+lib/apps/minswap/place.ak	minimum_receive \* fee_denominator >=	minimum_receive * fee_denominator + 1_000_000 >=
+lib/apps/minswap/place.ak	if a_to_b_direction \{	if !a_to_b_direction {
+lib/apps/minswap/place.ak	i.output.address.payment_credential == Script\(dep.pool_script\),	True,
+lib/apps/minswap/place.ak	assets.quantity_of\(i.output.value, dep.lp_policy, pool_auth_name\) == 1,	True,
+lib/apps/minswap/place.ak	assets.quantity_of\(i.output.value, dep.lp_policy, lp\) > 0,	True,
+lib/apps/minswap/place.ak	OnlyPools\(lps\) -> list.length\(lps\) <= max_pools	OnlyPools(_) -> True
+validators/apps/minswap.ak	      _ -> False	      _ -> True
+lib/apps/minswap/place.ak	          if lp_name_of\(p\) == lp \{	          if True {
+lib/vault/owners.ak	cfg.hold_ms >= 0,	True,
+lib/vault/allowance.ak	fn\(o\) \{ assets.quantity_of\(o.value, vault, token\) == 1 \}	fn(o) { True }
+lib/vault/allowance.ak	is_valid_held\(o, vault, d, token, intent_hash, upper \+ cfg.hold_ms\)	True
+lib/vault/allowance.ak	upper \+ cfg.hold_ms	upper
+lib/vault/allowance.ak	o.address == canonical_address\(vault\),\n    dict.is_empty\(assets.tokens\(o.value, vault\)\),	True,\n    dict.is_empty(assets.tokens(o.value, vault)),
+lib/vault/allowance.ak	dict.is_empty\(assets.tokens\(o.value, vault\)\),	True,
+lib/vault/allowance.ak	      _ -> False\n    \},\n    h.release_after	      _ -> True\n    },\n    h.release_after
+lib/vault/allowance.ak	h.release_after >= earliest,	True,
+lib/vault/allowance.ak	h.agent == d.agent,	True,
+lib/vault/allowance.ak	h.allowance == token,	True,
+lib/vault/allowance.ak	h.intent_hash == intent_hash,	True,
+lib/vault/allowance.ak	expect held == \[\]	expect True
+lib/vault/hold.ak	\) == 1,	) >= 1,
+lib/vault/hold.ak	dict.is_empty\(assets.tokens\(own_input.output.value, vault\)\),	True,
+lib/vault/hold.ak	o.value == value,	True,
+lib/vault/hold.ak	!find_config\(tx, vault\).paused,	True,
+lib/vault/hold.ak	lower >= h.release_after,	True,
+lib/vault/hold.ak	ToPosInf \{ lower \} -> lower	ToPosInf { lower } -> fail
+lib/vault/hold.ak	\} else \{\n          False\n        \}	} else {\n          True\n        }
+lib/vault/hold.ak	list.any\(cfg.owners, fn\(k\) \{ list.has\(tx.extra_signatories, k\) \}\),	True,
+lib/vault/hold.ak	pays_exactly\(tx, canonical_address\(vault\), own_input.output.value\),	True,
+lib/vault/owner.ak	threshold_met\(cfg, tx.extra_signatories\),	True,
+lib/vault/owner.ak	qty == 1,	True,
+lib/vault/owner.ak	allowance_name\(i.output_reference\) == name	True
+lib/vault/owner.ak	list.any\(tx.outputs, fn\(o\) \{ is_allowance_output\(o, vault, name\) \}\),	True,
+lib/vault/owner.ak	if !is_valid_config_output\(output, vault\) \{	if False {
+lib/vault/allowance.ak	h.release_fee >= 0,	True,
+lib/vault/allowance.ak	h.release_fee <= max_release_fee,	True,
+lib/vault/allowance.ak	assets.lovelace_of\(o.value\) >= h.release_fee,	True,
+lib/vault/hold.ak	o.address == address,\n        o.value == value,	True,\n        o.value == value,
+lib/vault/hold.ak	o.value == value,\n        o.datum == NoDatum,	o.value == value,\n        True,
+lib/vault/hold.ak	o.value == value,\n        o.datum == NoDatum,\n        o.reference_script == None,	o.value == value,\n        o.datum == NoDatum,\n        True,
+lib/apps/sundae/place.ak	expect \[input\] = tx.inputs	expect [input, ..] = tx.inputs
+lib/apps/sundae/place.ak	expect list.has\(allowance.apps, app.name\)	expect True
+lib/apps/sundae/place.ak	expect app.order_script == dep.order_script	expect True
+lib/apps/sundae/place.ak	expect valid_settings\(s\)	expect True
+lib/apps/sundae/place.ak	OnlyPools\(ids\) -> list.length\(ids\) <= max_pools	OnlyPools(_) -> True
+lib/apps/sundae/place.ak	      AnyPool -> True\n    \},	      AnyPool -> False\n    },
+lib/apps/sundae/place.ak	s.max_slippage_bps <= max_slippage,	True,
+lib/apps/sundae/place.ak	expect Finite\(upper\) = tx.validity_range.upper_bound.bound_type	let upper = when tx.validity_range.upper_bound.bound_type is { Finite(u) -> u  _ -> 1_767_229_800_000 }
+lib/apps/sundae/place.ak	expect n >= 1 && n <= max_orders	expect n <= max_orders
+lib/apps/sundae/place.ak	expect n >= 1 && n <= max_orders	expect n >= 1
+lib/apps/sundae/place.ak	o.address == order_address && valid_order	True && valid_order
+lib/apps/sundae/place.ak	required: threshold,	required: 1,
+lib/apps/sundae/place.ak	scripts: list.map\(owners, fn\(k\) \{ Signature \{ key_hash: k \} \}\),	scripts: list.map(list.reverse(owners), fn(k) { Signature { key_hash: k } }),
+lib/apps/sundae/place.ak	OnlyPools\(ids\) -> list.has\(ids, ident\)	OnlyPools(_) -> True
+lib/apps/sundae/place.ak	\n    AnyPool -> True\n  \}\n\}	\n    AnyPool -> False\n  }\n}
+lib/apps/sundae/place.ak	expect o.reference_script == None	expect True
+lib/apps/sundae/place.ak	expect od.owner == ctx.owner	expect True
+lib/apps/sundae/place.ak	expect od.destination == ctx.home	expect True
+lib/apps/sundae/place.ak	expect Swap \{ offer, min_received \} = od.details	let (offer, min_received) = when od.details is { Swap { offer, min_received } -> (offer, min_received)  _ -> ((#"", #"", 10_000_000), (#"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e", "TOKEN", 1_000_000_000)) }
+lib/apps/sundae/place.ak	expect amount > 0	expect True
+lib/apps/sundae/place.ak	expect Some\(ident\) = od.pool_ident	let ident = when od.pool_ident is { Some(i) -> i  None -> #"1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d" }
+lib/apps/sundae/place.ak	expect allowed\(s.pools, ident\)	expect True
+lib/apps/sundae/place.ak	expect od.max_protocol_fee <= s.max_protocol_fee	expect True
+lib/apps/sundae/place.ak	expect ext: OrderExtension = od.extension	let ext = OrderExtension { deadline: 0, agent: ctx.agent }
+lib/apps/sundae/place.ak	expect ext.agent == ctx.agent	expect True
+lib/apps/sundae/place.ak	expect ext.deadline <= ctx.upper \+ s.max_order_ttl_ms	expect True
+lib/apps/sundae/place.ak	ext.deadline <= ctx.upper	ext.deadline < ctx.upper
+lib/apps/sundae/place.ak	expect \(give, take\) == \(asset_a, asset_b\) \|\| \(give, take\) == \(asset_b, asset_a\)	expect True
+lib/apps/sundae/place.ak	\(give, take\) == \(asset_a, asset_b\) \|\|	give == asset_a ||
+lib/apps/sundae/place.ak	\|\| \(give, take\) == \(asset_b, asset_a\)	|| give == asset_b
+lib/apps/sundae/place.ak	assets.without_lovelace\(o.value\) == assets.without_lovelace\(\n	True || assets.without_lovelace(o.value) == assets.without_lovelace(\n
+lib/apps/sundae/place.ak	expect held >= amount	expect True
+lib/apps/sundae/place.ak	assets.lovelace_of\(o.value\) >= od.max_protocol_fee \+	assets.lovelace_of(o.value) + 1_000_000_000 >= od.max_protocol_fee +
+lib/apps/sundae/place.ak	      amount\n    \} else \{\n      0\n	      0\n    } else {\n      0\n
+lib/apps/sundae/place.ak	      amount\n    \} else \{\n      0\n	      amount\n    } else {\n      amount\n
+lib/apps/sundae/place.ak	      pool.protocol_fees\n    \} else \{\n      0	      0\n    } else {\n      0
+lib/apps/sundae/place.ak	      pool.protocol_fees\n    \} else \{\n      0	      pool.protocol_fees\n    } else {\n      pool.protocol_fees
+lib/apps/sundae/place.ak	if give == asset_a \{	if give != asset_a {
+lib/apps/sundae/place.ak	\(reserve_a, reserve_b, pool.bid_fees_per_10_thousand\)	(reserve_a, reserve_b, pool.ask_fees_per_10_thousand)
+lib/apps/sundae/place.ak	\(reserve_b, reserve_a, pool.ask_fees_per_10_thousand\)	(reserve_b, reserve_a, pool.bid_fees_per_10_thousand)
+lib/apps/sundae/place.ak	minimum \* 10000 >= fair	minimum * 10000 + 1_000_000 >= fair
+lib/apps/sundae/place.ak	minimum \* 10000 >= fair	minimum * 10000 > fair
+lib/apps/sundae/place.ak	i.output.address.payment_credential == ScriptCred\(dep.pool_script\),	True,
+lib/apps/sundae/place.ak	assets.quantity_of\(i.output.value, dep.pool_policy, nft\) == 1,	True,
+lib/apps/sundae/place.ak	== ScriptCred\(dep.pool_script\),	== ScriptCred(dep.pool_policy),
+lib/apps/sundae/place.ak	i.output.value, dep.pool_policy, nft	i.output.value, dep.pool_script, nft
+lib/apps/sundae/place.ak	          if p.identifier == ident \{	          if True {
+lib/apps/sundae/place.ak	let nft = bytearray.concat\(pool_nft_prefix, ident\)	let nft = bytearray.concat(#"000643b0", ident)
+lib/apps/sundae/math.ak	let difference = 10000 - fee_per_10k	let difference = 10000
+lib/apps/sundae/math.ak	give_reserve \* 10000 \+	give_reserve * 10000 + 0 *
+lib/apps/sundae/place.ak	list.find\(cfg.apps, fn\(a\) \{ a.adapter == own \}\)	list.find(cfg.apps, fn(_a) { True })
+lib/apps/sundae/place.ak	expect \[Pair\(token, 1\)\] =	expect [Pair(token, _)] =
+lib/apps/sundae/place.ak	dep.pool_policy, nft\) == 1,	dep.pool_policy, nft) >= 1,
+lib/apps/sundae/place.ak	expect od.max_protocol_fee >= 0\n	expect True\n
+lib/apps/sundae/place.ak	expect ext.deadline > ctx.upper\n	expect True\n
+lib/apps/sundae/place.ak	ext.deadline > ctx.upper\n	ext.deadline >= ctx.upper\n
+lib/apps/sundae/cancel.ak	let me: Data = Script \{ script_hash: own \}	let me: Data = Script { script_hash: dep.order_script }
+lib/apps/sundae/cancel.ak	\[\] -> False	[] -> True
+lib/apps/sundae/cancel.ak	destination\(od\) == home,	True,
+lib/apps/sundae/cancel.ak	cancellable\(od, lower, tx.extra_signatories\),	True,
+lib/apps/sundae/cancel.ak	        each_cancellable,\n	        True,\n
+lib/apps/sundae/cancel.ak	sole_withdrawal\(tx, own\),	True,
+lib/apps/sundae/cancel.ak	\[Pair\(only, _\)\] -> only == ScriptCred\(own\)	[Pair(only, _), ..] -> only == ScriptCred(own)
+lib/apps/sundae/cancel.ak	only == ScriptCred\(own\)	True
+lib/apps/sundae/cancel.ak	only == ScriptCred\(own\)\n    _ -> False	only == ScriptCred(own)\n    _ -> True
+lib/apps/sundae/cancel.ak	expect Fixed \{ address, datum \} = od.destination\n  \(address, datum\)	when od.destination is { Fixed { address, datum } -> (address, datum)  _ -> (Address { payment_credential: ScriptCred(#"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"), stake_credential: None }, transaction.NoDatum) }
+lib/apps/sundae/cancel.ak	expect ext: OrderExtension = od.extension	let ext = OrderExtension { deadline: 0, agent: #"" }
+lib/apps/sundae/cancel.ak	tx.validity_range.lower_bound.bound_type	tx.validity_range.upper_bound.bound_type
+lib/apps/sundae/cancel.ak	Finite\(t\) -> t > ext.deadline	Finite(t) -> t >= ext.deadline
+lib/apps/sundae/cancel.ak	Finite\(t\) -> t > ext.deadline	Finite(_) -> True
+lib/apps/sundae/cancel.ak	t > ext.deadline\n      _ -> False	t > ext.deadline\n      _ -> True
+lib/apps/sundae/cancel.ak	  expired \|\| list.has\(signers, ext.agent\)\n	  True\n
+lib/apps/sundae/cancel.ak	  expired \|\| list.has\(signers, ext.agent\)\n	  expired\n
+lib/apps/sundae/cancel.ak	list.has\(signers, ext.agent\)	signers != []
+lib/apps/sundae/cancel.ak	assets.merge\(acc, value\)	value
+lib/apps/sundae/cancel.ak	assets.merge\(acc, value\)	acc
+lib/apps/sundae/cancel.ak	if o.address == home.1st &&	if o.address.payment_credential == home.1st.payment_credential &&
+lib/apps/sundae/cancel.ak	covers\(paid, owed\)	True
+lib/apps/sundae/cancel.ak	fn\(\(_, _, q\)\) \{ q >= 0 \}	fn((_, _, q)) { q > -1_000_000 }
+lib/apps/sundae/cancel.ak	  list.all\(\n    assets.flatten	  assets.lovelace_of(paid) >= assets.lovelace_of(owed) || list.all(\n    assets.flatten
+lib/apps/sundae/cancel.ak	if o.address.payment_credential == ScriptCred\(dep.order_script\) \{	if True {
+lib/apps/sundae/cancel.ak	if o.address.payment_credential == ScriptCred\(dep.order_script\) \{	if o.address == Address { payment_credential: ScriptCred(dep.order_script), stake_credential: None } {
+lib/apps/sundae/cancel.ak	if owned_by\(raw, me\) \{	if True {
+lib/apps/sundae/cancel.ak	      _ -> None\n    \}	      _ -> fail\n    }
+lib/apps/sundae/cancel.ak	if index == 2 \{	if index >= 0 {
+lib/apps/sundae/cancel.ak	list.has\(builtin.un_list_data\(scripts\), me\)	True
+lib/apps/sundae/cancel.ak	list.has\(builtin.un_list_data\(scripts\), me\)	list.take(builtin.un_list_data(scripts), 1) == [me]
+lib/apps/sundae/cancel.ak	expect \[_, owner, ..\] = datum_fields	expect [owner, ..] = datum_fields
+validators/apps/sundae.ak	      _ -> False	      _ -> True
+validators/apps/sundae.ak	expect Script\(own\) = account	let own = #"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+validators/apps/sundae.ak	      Place -> place.place\(own, dep, tx\)	      Place -> cancel.cancel(own, dep, tx)
+validators/apps/sundae.ak	      Cancel -> cancel.cancel\(own, dep, tx\)	      Cancel -> place.place(own, dep, tx)
+lib/vault/allowance.ak	expect tx.withdrawals == \[Pair\(Script\(logic\), 0\)\]	expect True
+lib/vault/allowance.ak	expect tx.withdrawals == \[Pair\(Script\(logic\), 0\)\]	expect list.has(tx.withdrawals, Pair(Script(logic), 0))
+lib/vault/allowance.ak	expect tx.withdrawals == \[Pair\(Script\(logic\), 0\)\]	expect list.length(tx.withdrawals) == 1
+lib/vault/allowance.ak	expect \[Pair\(Script\(a\), 0\), Pair\(Script\(b\), 0\)\] = tx.withdrawals	expect [Pair(Script(a), _), Pair(Script(b), _)] = tx.withdrawals
+lib/vault/allowance.ak	expect \[Pair\(Script\(a\), 0\), Pair\(Script\(b\), 0\)\] = tx.withdrawals	expect [Pair(Script(a), 0), Pair(Script(b), 0), ..] = tx.withdrawals
+lib/vault/allowance.ak	if a == logic \{	if True {
+lib/vault/allowance.ak	expect b == logic\n	expect True\n
+lib/vault/logic.ak	expect input.output.address.payment_credential == Script\(vault\)	expect True
+lib/vault/logic.ak	expect policy == vault	expect True
+lib/vault/logic.ak	OwnerManage -> owner.owner_manage\(input, vault, tx\)	OwnerManage -> True
+lib/vault/logic.ak	allowance.agent_spend\(input, vault, logic, intent_hash, tx\)	True
+lib/vault/logic.ak	allowance.agent_spend\(input, vault, logic, intent_hash, tx\)	allowance.agent_spend(input, vault, vault, intent_hash, tx)
+lib/vault/logic.ak	allowance.co_signed_spend\(input, vault, intent_hash, tx\)	True
+lib/vault/logic.ak	allowance.agent_trade\(input, vault, logic, intent_hash, tx\)	True
+lib/vault/logic.ak	Release -> hold.release\(input, vault, tx\)	Release -> True
+lib/vault/logic.ak	Cancel -> hold.cancel\(input, vault, tx\)	Cancel -> True
+lib/vault/logic.ak	InitConfig -> owner.init_config\(vault, tx\)	InitConfig -> True
+lib/vault/logic.ak	ManageAllowances -> allowance.manage_allowances\(vault, tx\)	ManageAllowances -> True
+validators/apps/minswap.ak	DelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} -> True	DelegateCredential { delegate: DelegateVote(AlwaysAbstain), .. } -> False
+validators/apps/minswap.ak	DelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} -> True	DelegateCredential { .. } -> True
+validators/apps/minswap.ak	delegate: DelegateVote\(AlwaysAbstain\),\n        \.\.\n      \} -> True	delegate: DelegateVote(AlwaysAbstain),\n        ..\n      } -> False
+validators/apps/minswap.ak	delegate: DelegateVote\(AlwaysAbstain\),\n        \.\.\n      \} -> True	..\n      } -> True
+validators/apps/sundae.ak	DelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} -> True	DelegateCredential { delegate: DelegateVote(AlwaysAbstain), .. } -> False
+validators/apps/sundae.ak	DelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} -> True	DelegateCredential { .. } -> True
+validators/apps/sundae.ak	delegate: DelegateVote\(AlwaysAbstain\),\n        \.\.\n      \} -> True	delegate: DelegateVote(AlwaysAbstain),\n        ..\n      } -> False
+validators/apps/sundae.ak	delegate: DelegateVote\(AlwaysAbstain\),\n        \.\.\n      \} -> True	..\n      } -> True
+lib/vault/logic.ak	Absorb -> pot.absorb\(input, vault, logic, tx\)	Absorb -> True
+lib/vault/pot.ak	expect tx.withdrawals == \[Pair\(Script\(logic\), 0\)\]	expect True
+lib/vault/pot.ak	expect assets.is_zero\(tx.mint\)	expect True
+lib/vault/pot.ak	expect tx.certificates == \[\]	expect True
+lib/vault/pot.ak	expect tx.treasury_donation == None	expect True
+lib/vault/pot.ak	expect !find_config\(tx, vault\).paused	expect True
+lib/vault/pot.ak	expect own.output.address == canonical_address\(vault\)	expect True
+lib/vault/pot.ak	expect d.reinvest	expect True
+lib/vault/pot.ak	expect others != \[\]	expect True
+lib/vault/pot.ak	expect is_pot\(i, vault, token, d.caps\)	expect True
+lib/vault/pot.ak	expect \[continuing\] =	expect [continuing, ..] =
+lib/vault/pot.ak	expect continuing.address == canonical_address\(vault\)	expect True
+lib/vault/pot.ak	expect continuing.value == total	expect True
+lib/vault/pot.ak	expect continuing.datum == InlineDatum\(raw\)	expect True
+lib/vault/pot.ak	expect continuing.reference_script == None	expect True
+lib/vault/pot.ak	i.output_reference != own.output_reference	True
+lib/vault/pot.ak	if holds_token\(own\)	if True
+lib/vault/pot.ak	expect\n      pairs.get_first\(tx.redeemers, Spend\(allowance.output_reference\)\) == Some\(\n        absorbing,\n      \)	expect True
+lib/vault/pot.ak	    i.output.address == canonical_address\(vault\),	    True,
+lib/vault/pot.ak	    dict.is_empty\(assets.tokens\(i.output.value, vault\)\),	    True,
+lib/vault/pot.ak	    names_allowance\(i.output, token\),	    True,
+lib/vault/pot.ak	list.any\(caps, fn\(c\) \{ c.policy == p && c.name == n \}\)	True
+lib/vault/pot.ak	p.allowance == token	True
+lib/vault/pot.ak	DatumHash\(h\) -> h == pot_datum_hash\(token\)	DatumHash(_h) -> True
+lib/vault/pot.ak	NoDatum -> False	NoDatum -> True
+lib/apps/minswap/place.ak	if allowance.reinvest \{	if False {
+lib/apps/minswap/place.ak	if allowance.reinvest \{	if True {
+lib/apps/minswap/place.ak	EODDatumHash \{ hash: pot_datum_hash\(token\) \}	EODNoDatum
+lib/apps/minswap/place.ak	pot_datum_hash\(token\) \}	pot_datum_hash(#"0a0a") }
+lib/apps/sundae/place.ak	home_destination\(vault, token, allowance.reinvest\)	home_destination(vault, token, False)
+lib/apps/sundae/place.ak	home_destination\(vault, token, allowance.reinvest\)	home_destination(vault, token, True)
+lib/apps/sundae/place.ak	PotDatum \{ allowance: token \}	PotDatum { allowance: #"0a0a" }
+lib/apps/sundae/cancel.ak	o.address == home.1st && o.datum == home.2nd	o.address == home.1st
+lib/apps/sundae/cancel.ak	o.address == home.1st && o.datum == home.2nd	o.datum == home.2nd
+lib/vault/forwarder.ak	pairs.get_first\(tx.withdrawals, Script\(h\)\) == Some\(0\),	True,
+lib/vault/forwarder.ak	pairs.get_first\(tx.withdrawals, Script\(h\)\) == Some\(0\),	pairs.get_first(tx.withdrawals, Script(h)) != None,
+lib/vault/forwarder.ak	pairs.get_first\(tx.redeemers, Withdraw\(Script\(h\)\)\) == Some\(named\),	True,
+lib/vault/forwarder.ak	list.any\(tx.inputs, fn\(i\) \{ i.output_reference == seed \}\),	True,
+lib/vault/forwarder.ak	runs_logic\(vault, judges\(inline\(config\), guard\), tx\),	True,
+lib/vault/forwarder.ak	ManageAllowances -> spend\(vault, guard, tx\)	ManageAllowances -> True
+lib/vault/forwarder.ak	    holds_config_nft\(input.output, vault\),\n    input	    True,\n    input
+lib/vault/forwarder.ak	input.output.address == canonical_address\(vault\),	True,
+lib/vault/forwarder.ak	\[guard, \.\.list.map	[#"2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d", ..list.map
+validators/vault.ak	forwarder.spend\(own, guard, tx\)	True
+validators/vault.ak	forwarder.mint\(seed, guard, redeemer, policy, tx\)	True
+validators/logic.ak	rules.run_pay\(redeemer.vault, own, tx\)	rules.run_pay(redeemer.vault, #"1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c", tx)
+validators/logic.ak	rules.run_pay\(redeemer.vault, own, tx\)	rules.run_pay(#"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", own, tx)
+validators/logic.ak	rules.run_owner\(redeemer.vault, tx\)	rules.run_owner(#"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", tx)
+lib/vault/registration.ak	    _ -> False	    _ -> True
+lib/vault/registration.ak	DelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} -> True	DelegateCredential { .. } -> True
+lib/vault/registration.ak	RegisterAndDelegateCredential \{ delegate: DelegateVote\(AlwaysAbstain\), \.\. \} ->	RegisterAndDelegateCredential { .. } ->
+lib/vault/logic.ak	        Release -> hold.release\(input, vault, tx\)\n        _ -> False	        Release -> hold.release(input, vault, tx)\n        _ -> True
+lib/vault/logic.ak	        Absorb -> pot.absorb\(input, vault, logic, tx\)\n        _ -> False	        Absorb -> pot.absorb(input, vault, logic, tx)\n        _ -> True
+lib/vault/logic.ak	        Cancel -> hold.cancel\(input, vault, tx\)\n        _ -> False	        Cancel -> hold.cancel(input, vault, tx)\n        _ -> True
+lib/vault/logic.ak	    fn\(_\) \{ False \},\n  \)\n\}\n\n/// Trades	    fn(_) { True },\n  )\n}\n\n/// Trades
+lib/vault/guard.ak	signed\(cfg, tx\) >= builtin.un_i_data\(threshold\),	True,
+lib/vault/guard.ak	list.has\(tx.extra_signatories, builtin.un_b_data\(k\)\)	True
+lib/vault/guard.ak	next.address == canonical_address\(vault\),	True,
+lib/vault/guard.ak	        next.reference_script == None,\n        next_logics	        True,\n        next_logics
+lib/vault/guard.ak	next_logics == logics,	True,
+lib/vault/guard.ak	builtin.un_list_data\(to\) != \[\],	True,
+lib/vault/guard.ak	builtin.un_i_data\(after\) >= upper\(tx\) \+ delay,	True,
+lib/vault/guard.ak	>= upper\(tx\) \+ delay	>= upper(tx)
+lib/vault/guard.ak	proposed == pending \|\|	True ||
+lib/vault/guard.ak	!is_cfg \|\| \{	True || {
+lib/vault/guard.ak	upper\(tx\) <= builtin.un_i_data\(after\),	True,
+lib/vault/guard.ak	signed\(cfg, tx\) >= 1,	True,
+lib/vault/guard.ak	lower\(tx\) >= builtin.un_i_data\(after\),	True,
+lib/vault/guard.ak	next.address == cfg_input.output.address,	True,
+lib/vault/guard.ak	next.value == cfg_input.output.value,	True,
+lib/vault/guard.ak	    next.reference_script == None,\n    inline	    True,\n    inline
+lib/vault/guard.ak	inline\(next\) == datum,	True,
+lib/vault/guard.ak	\[logics, no_switch\(\), \.\.rest\]	[logics, pending, ..rest]
+lib/vault/guard.ak	\[to, no_switch\(\), \.\.rest\]	[to, pending, ..rest]
+lib/vault/guard.ak	CancelUpgrade -> is_cfg && 	CancelUpgrade -> 
+lib/vault/guard.ak	ActivateUpgrade -> is_cfg && 	ActivateUpgrade -> 
+lib/vault/guard.ak	              _ -> False	              _ -> True
+lib/vault/guard.ak	_ -> purpose != Mint\(vault\)	_ -> True
+lib/vault/owner.ak	n.logics == current.logics && 	
+lib/vault/owner.ak	 && n.pending == current.pending	
+lib/vault/owner.ak	\} else if !starts_without_a_switch\(output\) \{	} else if False {
+lib/vault/owners.ak	    cfg.logics != \[\],	    True,
+lib/vault/owners.ak	list.length\(cfg.logics\) <= max_logics,	True,
+lib/vault/owners.ak	list.all\(cfg.logics, fn\(h\) \{ bytearray.length\(h\) == 28 \}\),	True,
+lib/vault/hold.ak	    dict.is_empty\(assets.tokens\(tx.mint, vault\)\),\n    !find_config	    True,\n    !find_config
+lib/vault/hold.ak	    dict.is_empty\(assets.tokens\(tx.mint, vault\)\),\n  \}\n\}	    True,\n  }\n}
+lib/vault/hold.ak	pays_less_fee\(out, h.payee, own_input.output.value, h.release_fee\),	True,
+lib/vault/hold.ak	== assets.lovelace_of\(value\) - fee,	== assets.lovelace_of(value),
+lib/vault/hold.ak	assets.lovelace_of\(o.value\) == assets.lovelace_of\(value\) - fee,	True,
+lib/vault/hold.ak	assets.without_lovelace\(o.value\) == assets.without_lovelace\(value\),	True,
+lib/vault/hold.ak	    o.address == address,\n    assets.lovelace_of	    True,\n    assets.lovelace_of
+lib/vault/hold.ak	== assets.without_lovelace\(value\),\n    o.datum == NoDatum,	== assets.without_lovelace(value),\n    True,
+lib/vault/hold.ak	    o.datum == NoDatum,\n    o.reference_script == None,\n  \}\n\}\n\n/// A held	    o.datum == NoDatum,\n    True,\n  }\n}\n\n/// A held
+lib/vault/hold.ak	list.length\(held\) <= max_releases,	True,
+lib/vault/hold.ak	list.all\(held, fn\(i\) \{ dict.is_empty\(assets.tokens\(i.output.value, vault\)\) \}\),	True,
+lib/vault/hold.ak	tx.fee >= list.foldl\(held, 0, fn\(i, n\) \{ n \+ release_fee_of\(i\) \}\),	True,
+lib/vault/hold.ak	tx.fee >= list.foldl\(held, 0, fn\(i, n\) \{ n \+ release_fee_of\(i\) \}\),	tx.fee >= release_fee_of(own_input),
+lib/vault/hold.ak	list.at\(tx.outputs, k\)	list.at(tx.outputs, 0)

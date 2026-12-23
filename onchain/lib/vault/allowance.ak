@@ -1,0 +1,377 @@
+//// Allowance paths: creation/burn (mint), autonomous agent spend, and
+//// co-signed over-limit spend.
+
+use aiken/cbor
+use aiken/collection/dict
+use aiken/collection/list
+use aiken/crypto.{ScriptHash, blake2b_224}
+use aiken/primitive/bytearray
+use aiken_design_patterns/validity_range_normalization.{
+  ClosedRange, normalize_time_range,
+}
+use cardano/address.{Address, Script, VerificationKey}
+use cardano/assets.{AssetName, Assets}
+use cardano/transaction.{InlineDatum, Input, Output, OutputReference, Transaction}
+use vault/config.{canonical_address, find_config, no_ref_scripts}
+use vault/owners.{threshold_met}
+use vault/types.{
+  AllowanceDatum, ConfigDatum, HeldDatum, config_token_name, max_apps, max_assets,
+  max_destinations, max_release_fee,
+}
+
+/// Allowance token names are derived from a UTxO the creating tx spends, so
+/// every name is globally unique and owners cannot mint a duplicate.
+pub fn allowance_name(seed: OutputReference) -> AssetName {
+  blake2b_224(cbor.serialise(seed))
+}
+
+/// The single vault token a UTxO holds, if it is an allowance token.
+pub fn allowance_token(value: Assets, vault: ScriptHash) -> AssetName {
+  expect [Pair(name, 1)] = dict.to_pairs(assets.tokens(value, vault))
+  expect name != config_token_name
+  name
+}
+
+// ---------------------------------------------------------------------------
+// Mint: ManageAllowances
+
+/// Owner threshold. Each minted allowance token has quantity 1, a name derived
+/// from an input of this tx, and lands alone at the canonical address with an
+/// inline datum. Burns (quantity -1) are allowed. The config NFT can never be
+/// minted or burned here. Datum *contents* are validated where they are read
+/// (agent paths); a bad datum fails closed and owners reclaim.
+pub fn manage_allowances(vault: ScriptHash, tx: Transaction) -> Bool {
+  expect threshold_met(find_config(tx, vault), tx.extra_signatories)
+  let minted = dict.to_pairs(assets.tokens(tx.mint, vault))
+  expect minted != []
+  list.all(
+    minted,
+    fn(Pair(name, qty)) {
+      and {
+        name != config_token_name,
+        or {
+          qty == -1,
+          and {
+            qty == 1,
+            list.any(
+              tx.inputs,
+              fn(i) { allowance_name(i.output_reference) == name },
+            ),
+            list.any(tx.outputs, fn(o) { is_allowance_output(o, vault, name) }),
+          },
+        },
+      }
+    },
+  )
+}
+
+/// An allowance token's output as minting requires: alone at the canonical
+/// address, quantity 1, no reference script, an inline datum.
+pub fn is_allowance_output(
+  o: Output,
+  vault: ScriptHash,
+  name: AssetName,
+) -> Bool {
+  and {
+    o.address == canonical_address(vault),
+    dict.to_pairs(assets.tokens(o.value, vault)) == [Pair(name, 1)],
+    o.reference_script == None,
+    when o.datum is {
+      InlineDatum(_) -> True
+      _ -> False
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shared agent-path checks
+
+fn decode_allowance(own_input: Input) -> AllowanceDatum {
+  expect InlineDatum(raw) = own_input.output.datum
+  expect d: AllowanceDatum = raw
+  d
+}
+
+/// Full read-time validation of an allowance datum, run on every agent-signed
+/// spend (decision: deny by default). Every field is range-checked so that
+/// no malformed value can read as permissive:
+/// - empty allowlist, or any non-key destination: deny
+/// - no caps, too many caps, or any cap outside 0 < tx_cap <= window_cap: deny
+///   (to forbid an asset, leave it out of `caps`; lovelace must be capped
+///   because the fee always leaves)
+/// - `spent` of the wrong length or with a negative entry: deny (a negative
+///   entry would otherwise extend the cap)
+/// - period <= 0, expiry not after window start, negative max fee: deny
+/// - agent key not 28 bytes: deny
+/// An unparseable datum never reaches this function: decoding fails first.
+pub fn is_well_formed(d: AllowanceDatum) -> Bool {
+  let n_caps = list.length(d.caps)
+  let n_dest = list.length(d.destinations)
+  and {
+    bytearray.length(d.agent) == 28,
+    // An empty list is valid (v3): every payment then goes through a hold.
+    n_dest >= 0,
+    n_dest <= max_destinations,
+    list.all(
+      d.destinations,
+      fn(a) {
+        when a.payment_credential is {
+          VerificationKey(_) -> True
+          _ -> False
+        }
+      },
+    ),
+    n_caps >= 1,
+    n_caps <= max_assets,
+    list.all(d.caps, fn(c) { 0 < c.tx_cap && c.tx_cap <= c.window_cap }),
+    list.length(d.spent) == n_caps,
+    list.all(d.spent, fn(s) { s >= 0 }),
+    d.period_ms > 0,
+    d.expires_at > d.window_start,
+    d.max_fee >= 0,
+    list.length(d.apps) <= max_apps,
+    list.unique(d.apps) == d.apps,
+  }
+}
+
+/// Checks every agent-signed path shares: intent record present, vault not
+/// paused (pause is literal: it blocks every agent-signed path), agent is not an
+/// owner (edge D6),
+/// agent signed.
+fn agent_preconditions(
+  cfg: ConfigDatum,
+  d: AllowanceDatum,
+  intent_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
+  and {
+    bytearray.length(intent_hash) == 32,
+    !cfg.paused,
+    !list.has(cfg.owners, d.agent),
+    list.has(tx.extra_signatories, d.agent),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Spend: AgentSpend
+
+/// The autonomous path. See the README section "On-chain rules" for the rule list.
+pub fn agent_spend(
+  own_input: Input,
+  vault: ScriptHash,
+  logic: ScriptHash,
+  intent_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
+  // 2. Nothing else may move value in or out (edge V3): the only withdrawal
+  //    is the shared logic's, of zero.
+  expect tx.withdrawals == [Pair(Script(logic), 0)]
+  let (d, _cfg, _held, payments) =
+    agent_common(own_input, vault, intent_hash, tx)
+  // 6. Every other output pays a trusted payee directly, matched on the exact
+  //    full address (edge D1); anyone else is paid through a held output,
+  //    which `agent_common` has checked. Destinations are key-only by
+  //    `is_well_formed`.
+  list.all(payments, fn(o) { list.has(d.destinations, o.address) })
+}
+
+/// What AgentSpend and AgentTrade share: the allowance is the only input, no
+/// mint, certificate, vote, proposal or donation, a well-formed datum, the
+/// agent's preconditions, one window, the continuing output, valid held
+/// outputs, and the cap accounting over everything that left. Returns the
+/// datum, the config, the held outputs and every non-vault output.
+fn agent_common(
+  own_input: Input,
+  vault: ScriptHash,
+  intent_hash: ByteArray,
+  tx: Transaction,
+) -> (AllowanceDatum, ConfigDatum, List<Output>, List<Output>) {
+  // 1. The allowance is the only input (edges U1, U2, V2; no treasury or
+  //    other allowance can be touched).
+  expect [_] = tx.inputs
+  // 2. Nothing else may move value in or out (edge V3). Withdrawals are each
+  //    caller's rule.
+  expect assets.is_zero(tx.mint)
+  expect tx.certificates == []
+  expect tx.votes == []
+  expect tx.proposal_procedures == []
+  expect tx.treasury_donation == None
+
+  let cfg = find_config(tx, vault)
+  let d = decode_allowance(own_input)
+  expect is_well_formed(d)
+  expect agent_preconditions(cfg, d, intent_hash, tx)
+  let token = allowance_token(own_input.output.value, vault)
+
+  // 7. Time: one closed range, inside a single window, before expiry.
+  expect ClosedRange { lower, upper } = normalize_time_range(tx.validity_range)
+  expect upper - lower + 1 <= cfg.max_tx_validity_ms
+  expect upper < d.expires_at
+  expect lower >= d.window_start
+  let k = ( lower - d.window_start ) / d.period_ms
+  let window_start = d.window_start + k * d.period_ms
+  expect upper < window_start + d.period_ms
+  let base_spent =
+    if k == 0 {
+      d.spent
+    } else {
+      list.repeat(0, list.length(d.caps))
+    }
+
+  // 5. Outputs at the vault payment credential: exactly one continuing one
+  //    (it holds the allowance token), and any number of held payments.
+  let (vault_outputs, payments) =
+    list.partition(
+      tx.outputs,
+      fn(o) { o.address.payment_credential == Script(vault) },
+    )
+  let (continuings, held) =
+    list.partition(
+      vault_outputs,
+      fn(o) { assets.quantity_of(o.value, vault, token) == 1 },
+    )
+  expect [continuing] = continuings
+  // A held payment waits at least `hold_ms` past the latest moment this tx
+  // can land, so the owners always get the whole hold to cancel it.
+  expect
+    list.all(
+      held,
+      fn(o) {
+        is_valid_held(o, vault, d, token, intent_hash, upper + cfg.hold_ms)
+      },
+    )
+  expect continuing.address == canonical_address(vault)
+  expect no_ref_scripts(tx.outputs)
+
+  // 3-4. Everything that left the allowance (payments, change, fee) is
+  //      input - continuing. Every asset in it must be capped (edge V4).
+  let delta =
+    assets.merge(own_input.output.value, assets.negate(continuing.value))
+  expect
+    list.all(
+      assets.flatten(delta),
+      fn((p, n, q)) {
+        q > 0 && list.any(d.caps, fn(c) { c.policy == p && c.name == n })
+      },
+    )
+  expect tx.fee <= d.max_fee
+  let new_spent =
+    list.map2(
+      d.caps,
+      base_spent,
+      fn(c, s) {
+        let q = assets.quantity_of(delta, c.policy, c.name)
+        expect q <= c.tx_cap
+        expect s + q <= c.window_cap
+        s + q
+      },
+    )
+
+  // 5. The agent never writes its own datum (edges U4, U6).
+  expect
+    continuing.datum == InlineDatum(
+      AllowanceDatum { ..d, spent: new_spent, window_start: window_start },
+    )
+  (d, cfg, held, payments)
+}
+
+/// A held payment as the agent path must create it: alone at the canonical
+/// address, no vault token, an inline `HeldDatum` naming a key payee, this
+/// agent, this allowance and this intent, released no earlier than `earliest`.
+fn is_valid_held(
+  o: Output,
+  vault: ScriptHash,
+  d: AllowanceDatum,
+  token: AssetName,
+  intent_hash: ByteArray,
+  earliest: Int,
+) -> Bool {
+  expect InlineDatum(raw) = o.datum
+  expect h: HeldDatum = raw
+  and {
+    o.address == canonical_address(vault),
+    dict.is_empty(assets.tokens(o.value, vault)),
+    when h.payee.payment_credential is {
+      VerificationKey(_) -> True
+      _ -> False
+    },
+    h.release_after >= earliest,
+    h.agent == d.agent,
+    h.allowance == token,
+    h.intent_hash == intent_hash,
+    h.release_fee >= 0,
+    h.release_fee <= max_release_fee,
+    assets.lovelace_of(o.value) >= h.release_fee,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Spend: AgentTrade
+
+/// The agent places orders through one DeFi app, within the same limits as a
+/// payment: everything that leaves the allowance counts against the caps.
+/// This path only routes: order outputs go to the app's order script, and the
+/// app's adapter (a withdraw-zero in the same tx) checks what the orders say.
+pub fn agent_trade(
+  own_input: Input,
+  vault: ScriptHash,
+  logic: ScriptHash,
+  intent_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
+  let (d, cfg, held, outputs) = agent_common(own_input, vault, intent_hash, tx)
+  // Trades aren't held in v3: an order goes out at once, checked by its adapter.
+  expect held == []
+  // Exactly two withdrawals, both zero: the shared logic's, and the adapter's
+  // of an app that is both enabled on the vault and granted to this agent.
+  // The ledger sorts withdrawals, so either may come first.
+  expect [Pair(Script(a), 0), Pair(Script(b), 0)] = tx.withdrawals
+  let adapter =
+    if a == logic {
+      b
+    } else {
+      expect b == logic
+      a
+    }
+  expect Some(app) = list.find(cfg.apps, fn(a) { a.adapter == adapter })
+  expect list.has(d.apps, app.name)
+  let order_address =
+    Address { payment_credential: Script(app.order_script), stake_credential: None }
+  let (orders, payments) =
+    list.partition(outputs, fn(o) { o.address == order_address })
+  expect orders != []
+  list.all(payments, fn(o) { list.has(d.destinations, o.address) })
+}
+
+// ---------------------------------------------------------------------------
+// Spend: CoSignedSpend
+
+/// Over-limit path: one tx carrying the agent's signature and the owner
+/// threshold. Owners alone could already move these funds via OwnerManage;
+/// this path exists so that agent-initiated spends stay attributable
+/// (intent record, agent signature) and obey the pause.
+pub fn co_signed_spend(
+  own_input: Input,
+  vault: ScriptHash,
+  intent_hash: ByteArray,
+  tx: Transaction,
+) -> Bool {
+  let cfg = find_config(tx, vault)
+  let d = decode_allowance(own_input)
+  and {
+    is_well_formed(d),
+    agent_preconditions(cfg, d, intent_hash, tx),
+    threshold_met(cfg, tx.extra_signatories),
+    // Owners place DEX orders through a later path; here every output pays
+    // a key or returns to the vault.
+    list.all(
+      tx.outputs,
+      fn(o) {
+        when o.address.payment_credential is {
+          Script(h) -> h == vault
+          _ -> True
+        }
+      },
+    ),
+  }
+}
